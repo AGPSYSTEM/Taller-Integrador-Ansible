@@ -1,0 +1,23 @@
+# Inventario real con direcciones IP privadas de AWS (mantener solo en Ansible Master)
+hosts
+
+# Claves SSH privadas y certificados (NUNCA subir al repositorio)
+*.pem
+*.key
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+
+# Variables secretas y estado de Terraform
+.env
+.env.*
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Archivos temporales de Ansible y del sistema operativo
+*.retry
+.DS_Store
+Thumbs.db

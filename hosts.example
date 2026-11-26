@@ -1,0 +1,14 @@
+# Inventario de ejemplo — Taller integrador · Misión: Operación automatizada de ESUMER
+#
+# INSTRUCCIONES PARA PREPARAR EL INVENTARIO REAL (solo en Ansible Master):
+# 1. En /home/ubuntu/clase-9, crea o actualiza el archivo `hosts` a partir de este ejemplo:
+#      cp hosts.example hosts
+# 2. Reemplaza las IP ficticias (10.0.2.10, 10.0.2.11, 10.0.2.12) por las IP privadas
+#    reales obtenidas con `terraform output servers_private_ips` desde tu proyecto Terraform.
+# 3. Mantén intactas las variables `env` y `app` de cada servidor.
+# 4. NUNCA subas el archivo `hosts` real ni archivos `.pem` a un repositorio público.
+
+[servers]
+server1 ansible_host=10.0.2.10 env=prod app=web
+server2 ansible_host=10.0.2.11 env=dev app=db
+server3 ansible_host=10.0.2.12 env=dev app=web

@@ -1,0 +1,10 @@
+# Configuración operativa de Apache administrada por Ansible — Taller integrador ESUMER
+# Host: {{ inventory_hostname }} | Entorno: {{ env }} | Función: {{ app }}
+# Se despliega como /etc/apache2/conf-available/zz-esumer-reto.conf para cargarse
+# después de security.conf en Ubuntu y asegurar la precedencia de estas directivas.
+
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+AddDefaultCharset UTF-8
+ServerName {{ inventory_hostname }}

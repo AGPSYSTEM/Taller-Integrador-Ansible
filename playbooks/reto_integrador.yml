@@ -1,0 +1,205 @@
+---
+- name: "Taller integrador · Operación automatizada de ESUMER"
+  hosts: servers
+  gather_facts: true
+  become: true
+
+  vars:
+    esumer_service_user: esumer_operator
+    esumer_base_dir: /opt/esumer-reto
+    esumer_subdirs:
+      - logs
+      - data
+      - reports
+    esumer_conf_file: /etc/esumer-reto.conf
+    apache_reto_conf_name: zz-esumer-reto
+
+  tasks:
+    # =========================================================================
+    # RETO 1 · Inventario y diagnóstico inicial
+    # =========================================================================
+    - name: "Reto 1 | Comprobar conectividad con los servidores mediante ping"
+      ansible.builtin.ping:
+      become: false
+
+    - name: "Reto 1 | Mostrar diagnóstico inicial (facts, función y entorno)"
+      ansible.builtin.debug:
+        msg: >-
+          Host: {{ inventory_hostname }} |
+          Hostname SO: {{ ansible_facts['hostname'] }} |
+          Sistema operativo: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} |
+          Función (app): {{ app }} |
+          Entorno (env): {{ env }}
+      become: false
+
+    # =========================================================================
+    # RETO 2 · Preparación común con bucles
+    # =========================================================================
+    - name: "Reto 2 | Crear cuenta de servicio esumer_operator sin login interactivo ni sudo"
+      ansible.builtin.user:
+        name: "{{ esumer_service_user }}"
+        comment: "Cuenta de servicio operativa ESUMER"
+        shell: /usr/sbin/nologin
+        system: true
+        create_home: false
+        groups: []
+        append: false
+        state: present
+
+    - name: "Reto 2 | Crear directorio operativo base /opt/esumer-reto"
+      ansible.builtin.file:
+        path: "{{ esumer_base_dir }}"
+        state: directory
+        owner: "{{ esumer_service_user }}"
+        group: "{{ esumer_service_user }}"
+        mode: "0755"
+
+    - name: "Reto 2 | Crear subdirectorios operativos (logs, data, reports) mediante loop"
+      ansible.builtin.file:
+        path: "{{ esumer_base_dir }}/{{ item }}"
+        state: directory
+        owner: "{{ esumer_service_user }}"
+        group: "{{ esumer_service_user }}"
+        mode: "0755"
+      loop: "{{ esumer_subdirs }}"
+
+    # =========================================================================
+    # RETO 3 · Instalación y administración de servicios según variable app
+    # =========================================================================
+    - name: "Reto 3 | Instalar Apache2 en servidores web (app=web)"
+      ansible.builtin.apt:
+        name:
+          - apache2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 180
+      when: app == 'web'
+
+    - name: "Reto 3 | Garantizar que el servicio apache2 esté iniciado y habilitado"
+      ansible.builtin.service:
+        name: apache2
+        state: started
+        enabled: true
+      when: app == 'web'
+
+    - name: "Reto 3 | Instalar MariaDB Server y Client en servidor de base de datos (app=db)"
+      ansible.builtin.apt:
+        name:
+          - mariadb-server
+          - mariadb-client
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 180
+      when: app == 'db'
+
+    - name: "Reto 3 | Garantizar que el servicio mariadb esté iniciado y habilitado"
+      ansible.builtin.service:
+        name: mariadb
+        state: started
+        enabled: true
+      when: app == 'db'
+
+    # =========================================================================
+    # RETO 4 · Portal web dinámico con una sola plantilla Jinja2
+    # Nota: actualizar HTML no requiere reiniciar ni recargar Apache.
+    # =========================================================================
+    - name: "Reto 4 | Publicar /var/www/html/index.html dinámico en servidores web"
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: /var/www/html/index.html
+        owner: root
+        group: root
+        mode: "0644"
+      when: app == 'web'
+
+    # =========================================================================
+    # RETO 5 · Archivos de configuración (lineinfile/blockinfile) y handlers
+    # =========================================================================
+    - name: "Reto 5 | Mantener línea única de entorno en /etc/esumer-reto.conf"
+      ansible.builtin.lineinfile:
+        path: "{{ esumer_conf_file }}"
+        regexp: "^ENTORNO="
+        line: "ENTORNO={{ env }}"
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+        state: present
+
+    - name: "Reto 5 | Mantener bloque operativo en /etc/esumer-reto.conf con marcadores del taller"
+      ansible.builtin.blockinfile:
+        path: "{{ esumer_conf_file }}"
+        marker: "# {mark} ESUMER TALLER INTEGRADOR"
+        block: |
+          HOSTNAME={{ ansible_facts['hostname'] }}
+          INVENTORY_HOST={{ inventory_hostname }}
+          FUNCION={{ app }}
+          SISTEMA_OPERATIVO={{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+        state: present
+
+    - name: "Reto 5 | Desplegar configuración de Apache en servidores web"
+      ansible.builtin.template:
+        src: templates/apache-reto.conf.j2
+        dest: "/etc/apache2/conf-available/{{ apache_reto_conf_name }}.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      when: app == 'web'
+      notify: Aplicar configuración de Apache
+
+    - name: "Reto 5 | Habilitar configuración de Apache si aún no está activa"
+      ansible.builtin.command:
+        cmd: "a2enconf {{ apache_reto_conf_name }}"
+        creates: "/etc/apache2/conf-enabled/{{ apache_reto_conf_name }}.conf"
+      when: app == 'web'
+      notify: Aplicar configuración de Apache
+
+    # =========================================================================
+    # VERIFICACIÓN FINAL · Aplicar handlers pendientes y comprobar HTTP 200
+    # =========================================================================
+    - name: "Verificación | Ejecutar handlers pendientes antes de probar el portal HTTP"
+      ansible.builtin.meta: flush_handlers
+
+    - name: "Verificación | Comprobar respuesta HTTP 200 en http://127.0.0.1/"
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        return_content: true
+        status_code: 200
+      register: respuesta_web
+      when: app == 'web'
+
+    - name: "Verificación | Confirmar que el HTML corresponde al host y entorno"
+      ansible.builtin.assert:
+        that:
+          - "'Centro de Estado · ESUMER' in respuesta_web.content"
+          - "inventory_hostname in respuesta_web.content"
+          - "ansible_facts['distribution'] in respuesta_web.content"
+          - "ansible_facts['distribution_version'] in respuesta_web.content"
+          - "('Producción' in respuesta_web.content) if env == 'prod' else ('Desarrollo' in respuesta_web.content)"
+          - "'Ansible' in respuesta_web.content"
+        success_msg: >-
+          Portal HTTP 200 validado en {{ inventory_hostname }} (entorno={{ env }}).
+        fail_msg: >-
+          La respuesta HTTP en {{ inventory_hostname }} no contiene todos los datos esperados.
+      when: app == 'web'
+
+  handlers:
+    # Ambos handlers escuchan el mismo evento y se ejecutan en orden:
+    # si apache2ctl configtest falla, Ansible detiene la ejecución y no recarga Apache.
+    - name: Validar sintaxis de Apache
+      ansible.builtin.command:
+        cmd: apache2ctl configtest
+      changed_when: false
+      listen: Aplicar configuración de Apache
+
+    - name: Recargar Apache
+      ansible.builtin.service:
+        name: apache2
+        state: reloaded
+      listen: Aplicar configuración de Apache
