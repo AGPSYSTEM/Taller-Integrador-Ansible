@@ -579,14 +579,23 @@ SISTEMA_OPERATIVO=Ubuntu 26.04
 
 ---
 
-## 6. Limpieza final de AWS (pendiente a realizar al concluir las pruebas adicionales)
+## 6. Limpieza final de AWS
 
-Cuando ya no necesites la infraestructura del laboratorio, ejecuta desde tu carpeta de Terraform:
+Infraestructura de la Clase 9 destruida por completo mediante `terraform plan -destroy` y `terraform destroy`, verificando 0 instancias EC2 y 0 NAT Gateways activos en `us-east-2`:
 
-```bash
-export AWS_PROFILE=esumer-lab
-terraform plan -destroy
-terraform destroy
+```text
+$ terraform plan -destroy
+Plan: 0 to add, 0 to change, 24 to destroy.
+
+$ terraform destroy
+...
+aws_nat_gateway.main: Destruction complete after 1m12s
+aws_route_table_association.public: Destruction complete after 1s
+aws_subnet.public: Destruction complete after 0s
+aws_eip.nat: Destruction complete after 1s
+aws_route_table.public: Destruction complete after 1s
+aws_internet_gateway.main: Destruction complete after 1s
+aws_vpc.main: Destruction complete after 1s
+
+Destroy complete! Resources: 24 destroyed.
 ```
-
-Y pega aquí el resumen final (`Destroy complete! Resources: 24 destroyed.`) antes de cerrar la entrega definitiva.
